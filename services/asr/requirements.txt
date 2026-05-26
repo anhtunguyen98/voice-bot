@@ -1,0 +1,11 @@
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20
+numpy==1.26.4
+soundfile==0.12.1
+requests>=2.32
+# Pin PyYAML to the wheel-only version — older PyYAML==6.0 has a known Cython-3
+# sdist build break that bites when a transitive dep tries to compile it.
+PyYAML>=6.0.1
+# Pulls in vllm==0.14.0 + qwen-asr's transformers stack.
+qwen-asr[vllm]>=0.0.6

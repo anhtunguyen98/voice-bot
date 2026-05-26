@@ -1,0 +1,123 @@
+# GPU-backed microservices for the voicebot:
+#   - vllm : Qwen LLM, OpenAI-compatible          :8001
+#   - asr  : Qwen3-ASR-1.7B (qwen-asr + vLLM)     :8002
+#   - tts  : OmniVoice TTS                        :8003
+#
+# The LiveKit agent (backend/agent.py) and the FastAPI process (backend/main.py)
+# run on the host and talk to these over HTTP. Run with:  docker compose up -d
+
+services:
+  vllm:
+    image: vllm/vllm-openai:latest
+    container_name: vb-vllm
+    restart: unless-stopped
+    ports:
+      - "${VLLM_PORT:-8001}:8000"
+    environment:
+      HUGGING_FACE_HUB_TOKEN: "${HUGGING_FACE_HUB_TOKEN:-}"
+    command:
+      - "--model"
+      - "${QWEN_MODEL:-cyankiwi/Qwen3.6-35B-A3B-AWQ-4bit}"
+      - "--max-model-len"
+      - "${QWEN_MAX_MODEL_LEN:-16384}"
+      # This model has Mamba cache blocks; default max-num-seqs (256) won't fit
+      # in our memory budget. We only have a single concurrent voice session, so
+      # 16 is generous.
+      - "--max-num-seqs"
+      - "${QWEN_MAX_NUM_SEQS:-16}"
+      - "--gpu-memory-utilization"
+      # Qwen3.6-35B-A3B AWQ-4bit weights are ~18 GB. 0.60 of 46 GB = ~28 GB,
+      # leaving ~10 GB for KV cache and ~18 GB free for the ASR + TTS containers
+      # to share the same GPU. Bump higher if you don't run the other services.
+      - "${VLLM_GPU_MEM_UTIL:-0.60}"
+      # vLLM auto-detects quantization from the model config.json
+      # (the cyankiwi AWQ repo ships as compressed-tensors format).
+      - "--served-model-name"
+      - "${QWEN_MODEL:-cyankiwi/Qwen3.6-35B-A3B-AWQ-4bit}"
+      # Tool calling: Qwen3.6 emits tool calls in XML wrapping, so use
+      # qwen3_xml; for Qwen2.5 family fall back to hermes via env.
+      - "--enable-auto-tool-choice"
+      - "--tool-call-parser"
+      - "${QWEN_TOOL_CALL_PARSER:-qwen3_xml}"
+      # Reasoning parser strips any leftover <think>…</think> from the response
+      # body so spoken replies don't include chain-of-thought.
+      - "--reasoning-parser"
+      - "${QWEN_REASONING_PARSER:-qwen3}"
+    volumes:
+      - hf-cache:/root/.cache/huggingface
+    ipc: host
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: ["gpu"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8000/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      start_period: 180s
+      retries: 20
+
+  asr:
+    build:
+      context: ./services/asr
+      dockerfile: Dockerfile
+    container_name: vb-asr
+    restart: unless-stopped
+    ports:
+      - "${ASR_PORT:-8002}:8000"
+    environment:
+      ASR_MODEL: "${ASR_MODEL:-Qwen/Qwen3-ASR-0.6B}"
+      ASR_BACKEND: "${ASR_BACKEND:-transformers}"
+      ASR_GPU_MEM_UTIL: "${ASR_GPU_MEM_UTIL:-0.35}"
+      ASR_LANGUAGE: "${ASR_LANGUAGE:-}"
+    volumes:
+      - hf-cache:/root/.cache/huggingface
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: ["gpu"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8000/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      start_period: 180s
+      retries: 20
+
+  tts:
+    build:
+      context: ./services/tts
+      dockerfile: Dockerfile
+    container_name: vb-tts
+    restart: unless-stopped
+    ports:
+      - "${TTS_PORT:-8003}:8000"
+    environment:
+      OMNIVOICE_MODEL: "${OMNIVOICE_MODEL:-k2-fsa/OmniVoice}"
+      OMNIVOICE_DEVICE: "cuda:0"
+      OMNIVOICE_REF_AUDIO: "/voices/default/domixi.wav"
+      OMNIVOICE_REF_TEXT_FILE: "/voices/default/refdomixi.txt"
+    volumes:
+      - hf-cache:/root/.cache/huggingface
+      - ./backend/voices:/voices:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: ["gpu"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8000/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      start_period: 90s
+      retries: 12
+
+volumes:
+  hf-cache:

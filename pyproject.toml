@@ -1,0 +1,35 @@
+[project]
+name = "voicebot"
+version = "0.2.0"
+description = "Real-time voicebot orchestrated by LiveKit Agents; STT/LLM/TTS run as containerized microservices."
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "pydantic>=2.7",
+    "pydantic-settings>=2.4",
+    "python-dotenv>=1.0",
+    "structlog>=24.4",
+    "numpy>=1.26",
+    "httpx>=0.27",
+    "livekit-agents[silero]>=1.5.12",
+    "livekit-api>=1.1.0",
+    "livekit-plugins-openai>=1.5.12",
+]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.6",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"

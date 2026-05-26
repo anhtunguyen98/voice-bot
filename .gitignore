@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual envs
+.venv/
+.python-version
+
+# uv
+# uv.lock is committed
+
+# Env / secrets
+.env
+.env.local
+*.env
+
+# Frontend
+node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Models / weights
+models/
+*.pt
+*.bin
+*.safetensors
+*.gguf
+
+# Voice ref clips (keep .txt, ignore audio so we don't ship someone's voice by default)
+backend/voices/**/*.wav
+backend/voices/**/*.mp3
+backend/voices/**/*.flac
+
+# Editor / OS
+.idea/
+.vscode/
+.DS_Store
+
+# Logs
+*.log
+logs/
